@@ -1168,3 +1168,139 @@ h5 {
     width: 100%;
   }
 }
+
+/* ── Wallet in Navbar ── */
+.wallet-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* Balance row */
+.wallet-balance {
+  font-size: 12px;
+  font-family: "SF Mono", "Fira Code", monospace;
+  color: #a5b4fc;
+  letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.eth-symbol {
+  font-size: 14px;
+  color: #818cf8;
+  font-weight: 700;
+}
+
+/* Button base */
+.btn-wallet {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  color: #fff;
+  border: none;
+  padding: 8px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.25s, transform 0.15s, box-shadow 0.25s;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+  min-width: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-wallet:hover:not(:disabled) {
+  background: linear-gradient(135deg, #6d28d9, #5b21b6);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.5);
+}
+.btn-wallet:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Connected state — green with subtle pulse on the dot */
+.btn-wallet.connected {
+  background: linear-gradient(135deg, #059669, #047857);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
+}
+.btn-wallet.connected::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: #6ee7b7;
+  border-radius: 50%;
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+.btn-wallet.connected:hover {
+  background: linear-gradient(135deg, #047857, #065f46);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.5);
+}
+
+/* Spinner inside button while connecting */
+.wallet-spinner {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+.btn-wallet.loading {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  cursor: wait;
+}
+
+/* Tooltip wrapper — position relative so tooltip can be absolute */
+.wallet-btn-wrap {
+  position: relative;
+}
+.wallet-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: #1e1b4b;
+  color: #c7d2fe;
+  font-family: "SF Mono", "Fira Code", monospace;
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  border: 1px solid #3730a3;
+  animation: fade-in 0.2s ease;
+  z-index: 100;
+}
+/* Small arrow pointing up */
+.wallet-tooltip::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: 18px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 5px solid #3730a3;
+}
+
+.wallet-error {
+  font-size: 10px;
+  color: #f87171;
+  max-width: 140px;
+  text-align: right;
+}
+
+/* Animations */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(1.4); }
+}
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

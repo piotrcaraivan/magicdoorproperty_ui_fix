@@ -1,32 +1,206 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { RxHamburgerMenu } from "react-icons/rx";
 
+// Basic Ethereum address validation — 0x + 40 hex chars
+const isValidAddress = (addr) => /^0x[0-9a-fA-F]{40}$/.test(addr);
+
+// sessionStorage key for persisting the connected address across refreshes.
+// sessionStorage (not localStorage) is used intentionally: it clears when the
+// browser tab/window is closed, which is a safer UX tradeoff.
+const SESSION_KEY = "wallet_address";
+
 const Navbar = () => {
-  const [navHeight, setNavHeight] = useState(false);
+  const [navHeight,    setNavHeight]    = useState(false); // toggles mobile menu open/closed
+  const [account,      setAccount]      = useState(null);  // connected MetaMask wallet address
+  const [balance,      setBalance]      = useState(null);  // wallet ETH balance
+  const [error,        setError]        = useState(null);  // wallet connection error message
+  const [loading,      setLoading]      = useState(false); // true while waiting for MetaMask
+  const [showTooltip,  setShowTooltip]  = useState(false); // full-address tooltip after 5s hover
+
+  // Ref to hold the hover timeout so we can cancel it on mouse-leave
+  const hoverTimerRef = useRef(null);
+
   const navigate = useNavigate();
-  const gotoHome = ()=>{
-    navigate('/');
-  }
+  const gotoHome = () => navigate("/");
+
+  // Trims a full address to "0x1234...abcd" format for display
+  const shortAddr = (addr) =>
+    addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "";
+
+  // Persists the connected address to sessionStorage (address is public data)
+  const persistAccount = (addr) => {
+    if (addr) {
+      sessionStorage.setItem(SESSION_KEY, addr);
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  };
+
+  // Fetches the ETH balance for the given address via MetaMask RPC.
+  // Response is a hex string (wei), converted to ETH with 4 decimal places.
+  const fetchBalance = useCallback(async (addr) => {
+    try {
+      const hex = await window.ethereum.request({
+        method: "eth_getBalance",
+        params: [addr, "latest"],
+      });
+      const eth = (parseInt(hex, 16) / 1e18).toFixed(4);
+      setBalance(eth);
+    } catch {
+      setBalance(null);
+    }
+  }, []);
+
+  // Clears wallet state and removes persisted address
+  const disconnect = useCallback(() => {
+    setAccount(null);
+    setBalance(null);
+    setError(null);
+    persistAccount(null);
+  }, []);
+
+  // Prompts the user to connect their MetaMask wallet, validates the address,
+  // then loads the balance and persists the address for refresh survival.
+  const connectWallet = useCallback(async () => {
+    if (!window.ethereum) {
+      setError("MetaMask is not installed");
+      return;
+    }
+    try {
+      setLoading(true);
+      setError(null);
+      const accounts = await window.ethereum.request({
+        method: "eth_requestAccounts",
+      });
+      const addr = accounts[0];
+
+      // Validate address format before trusting it
+      if (!isValidAddress(addr)) {
+        throw new Error("Invalid wallet address received");
+      }
+
+      setAccount(addr);
+      persistAccount(addr);
+      await fetchBalance(addr);
+    } catch (err) {
+      setError(err.message || "Connection failed");
+      setAccount(null);
+      setBalance(null);
+      persistAccount(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchBalance]);
+
+  // On mount: silently restore wallet if it was connected in this session.
+  // Uses eth_accounts (no user prompt) to verify MetaMask still has permissions.
+  useEffect(() => {
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    if (!saved || !isValidAddress(saved) || !window.ethereum) return;
+
+    window.ethereum
+      .request({ method: "eth_accounts" })
+      .then((accounts) => {
+        const match = accounts.find(
+          (a) => a.toLowerCase() === saved.toLowerCase()
+        );
+        if (match) {
+          setAccount(match);
+          fetchBalance(match);
+        } else {
+          // MetaMask no longer permits this account — clear stale storage
+          persistAccount(null);
+        }
+      })
+      .catch(() => persistAccount(null));
+  }, [fetchBalance]);
+
+  // Listens for MetaMask account/chain changes and syncs state accordingly
+  useEffect(() => {
+    if (!window.ethereum) return;
+    const onAccountsChanged = (accounts) => {
+      if (accounts.length === 0) {
+        disconnect(); // user removed all accounts in MetaMask
+      } else {
+        const addr = accounts[0];
+        if (isValidAddress(addr)) {
+          setAccount(addr);
+          persistAccount(addr);
+          fetchBalance(addr);
+        }
+      }
+    };
+    window.ethereum.on("accountsChanged", onAccountsChanged);
+    window.ethereum.on("chainChanged", () => window.location.reload()); // reload on network switch
+    return () => {
+      window.ethereum.removeListener("accountsChanged", onAccountsChanged);
+    };
+  }, [fetchBalance, disconnect]);
+
+  // Show full-address tooltip after the user hovers for 5 seconds
+  const onHoverStart = () => {
+    hoverTimerRef.current = setTimeout(() => setShowTooltip(true), 5000);
+  };
+  const onHoverEnd = () => {
+    clearTimeout(hoverTimerRef.current);
+    setShowTooltip(false);
+  };
+
+  // Always clean up the hover timer if the component unmounts mid-hover
+  useEffect(() => {
+    return () => clearTimeout(hoverTimerRef.current);
+  }, []);
+
   return (
     <>
+      {/* "show nav" expands the nav on mobile via CSS, "nav" keeps it collapsed */}
       <nav className={navHeight ? "show nav" : "nav"}>
-        <div className="logo" onClick={()=> gotoHome()}>PROPERTY RENTALS</div>
+        <div className="logo" onClick={gotoHome}>PROPERTY RENTALS</div>
+
         <ul>
-          <li>
-            <Link to={"/aboutus"}>ABOUT US</Link>
-          </li>
-          <li>
-            <Link to={"/villas"}>VILLAS</Link>
-          </li>
-          <li>
-            <Link to={"/contact"}>CONTACT</Link>
-          </li>
+          <li><Link to="/aboutus">ABOUT US</Link></li>
+          <li><Link to="/villas">VILLAS</Link></li>
+          <li><Link to="/contact">CONTACT</Link></li>
         </ul>
-        <RxHamburgerMenu
-          className="hamburger"
-          onClick={() => setNavHeight(!navHeight)}
-        />
+
+        <div className="wallet-block">
+          {account ? (
+            <>
+              {/* Balance row: Ξ symbol + 4-decimal ETH amount */}
+              <span className="wallet-balance">
+                <span className="eth-symbol">Ξ</span> {balance ?? "—"}
+              </span>
+
+              {/* Wrapper tracks hover to reveal the full-address tooltip after 5s */}
+              <div
+                className="wallet-btn-wrap"
+                onMouseEnter={onHoverStart}
+                onMouseLeave={onHoverEnd}
+              >
+                <button className="btn-wallet connected" onClick={disconnect}>
+                  {shortAddr(account)}
+                </button>
+                {showTooltip && (
+                  <div className="wallet-tooltip">{account}</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {error && <span className="wallet-error">{error}</span>}
+              <button
+                className={`btn-wallet${loading ? " loading" : ""}`}
+                onClick={connectWallet}
+                disabled={loading}
+              >
+                {loading ? <span className="wallet-spinner" /> : "Connect Wallet"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <RxHamburgerMenu className="hamburger" onClick={() => setNavHeight(!navHeight)} />
       </nav>
     </>
   );
