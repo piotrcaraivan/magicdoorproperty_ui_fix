@@ -40,6 +40,7 @@ const Navbar = () => {
   // Fetches the ETH balance for the given address via MetaMask RPC.
   // Response is a hex string (wei), converted to ETH with 4 decimal places.
   const fetchBalance = useCallback(async (addr) => {
+    if (!window.ethereum) return;
     try {
       const hex = await window.ethereum.request({
         method: "eth_getBalance",
@@ -48,6 +49,7 @@ const Navbar = () => {
       const eth = (parseInt(hex, 16) / 1e18).toFixed(4);
       setBalance(eth);
     } catch {
+      // Silently fail — balance display is non-critical
       setBalance(null);
     }
   }, []);
@@ -60,11 +62,20 @@ const Navbar = () => {
     persistAccount(null);
   }, []);
 
+  // Maps known MetaMask error codes/messages to safe, user-friendly strings.
+  // Avoids leaking raw internal error details to the UI.
+  const safeErrorMessage = (err) => {
+    if (err?.code === 4001) return "Connection rejected by user";
+    if (err?.code === -32002) return "Connection request already pending — check MetaMask";
+    if (err?.message === "Invalid wallet address received") return err.message;
+    return "Connection failed — please try again";
+  };
+
   // Prompts the user to connect their MetaMask wallet, validates the address,
   // then loads the balance and persists the address for refresh survival.
   const connectWallet = useCallback(async () => {
     if (!window.ethereum) {
-      setError("MetaMask is not installed");
+      setError("INSTALL_METAMASK");
       return;
     }
     try {
@@ -84,7 +95,7 @@ const Navbar = () => {
       persistAccount(addr);
       await fetchBalance(addr);
     } catch (err) {
-      setError(err.message || "Connection failed");
+      setError(safeErrorMessage(err));
       setAccount(null);
       setBalance(null);
       persistAccount(null);
@@ -131,12 +142,25 @@ const Navbar = () => {
         }
       }
     };
+    // Persist state before reload so it survives the network switch
+    const onChainChanged = () => {
+      sessionStorage.setItem(SESSION_KEY, sessionStorage.getItem(SESSION_KEY) ?? "");
+      window.location.reload();
+    };
     window.ethereum.on("accountsChanged", onAccountsChanged);
-    window.ethereum.on("chainChanged", () => window.location.reload()); // reload on network switch
+    window.ethereum.on("chainChanged", onChainChanged);
     return () => {
       window.ethereum.removeListener("accountsChanged", onAccountsChanged);
+      window.ethereum.removeListener("chainChanged", onChainChanged);
     };
   }, [fetchBalance, disconnect]);
+
+  // Auto-refresh balance every 30 s while connected to stay current
+  useEffect(() => {
+    if (!account) return;
+    const id = setInterval(() => fetchBalance(account), 30_000);
+    return () => clearInterval(id);
+  }, [account, fetchBalance]);
 
   // Show full-address tooltip after the user hovers for 5 seconds
   const onHoverStart = () => {
@@ -188,7 +212,22 @@ const Navbar = () => {
             </>
           ) : (
             <>
-              {error && <span className="wallet-error">{error}</span>}
+              {error && (
+                error === "INSTALL_METAMASK" ? (
+                  <span className="wallet-error">
+                    MetaMask not found.{" "}
+                    <a
+                      href="https://metamask.io/download/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Install it here
+                    </a>
+                  </span>
+                ) : (
+                  <span className="wallet-error">{error}</span>
+                )
+              )}
               <button
                 className={`btn-wallet${loading ? " loading" : ""}`}
                 onClick={connectWallet}
